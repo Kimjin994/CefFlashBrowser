@@ -41,8 +41,17 @@ namespace CefFlashBrowser.Data
         {
             AppBaseDirectory = AppDomain.CurrentDomain.BaseDirectory;
             AssetsPath = Path.Combine(AppBaseDirectory, "Assets\\");
-            CachesPath = Path.Combine(AppBaseDirectory, "Caches\\");
-            LogsPath = Path.Combine(AppBaseDirectory, "Logs\\");
+            int slot = Program.InstanceSlot;
+            string profileRoot = AppBaseDirectory;
+            string profileSuffix = slot == 1 ? "" : slot == 2 ? "-Huolai-Second" : $"-Slot{slot}";
+            if (slot == 2)
+            {
+                string previousRoot = Path.GetFullPath(Path.Combine(AppBaseDirectory, "..", "HuolaiDual"));
+                if (Directory.Exists(Path.Combine(previousRoot, "Caches-Huolai-Second")))
+                    profileRoot = previousRoot;
+            }
+            CachesPath = Path.Combine(profileRoot, $"Caches{profileSuffix}\\");
+            LogsPath = Path.Combine(profileRoot, $"Logs{profileSuffix}\\");
             CefDllPath = Path.Combine(AssetsPath, "CefSharp\\");
             PluginsPath = Path.Combine(AssetsPath, "Plugins\\");
             SharedObjectsPath = Path.Combine(CachesPath, "Pepper Data\\Shockwave Flash\\WritableRoot\\#SharedObjects\\");
@@ -55,7 +64,9 @@ namespace CefFlashBrowser.Data
             SubprocessPath = Path.Combine(CefDllPath, "CefSharp.BrowserSubprocess.exe");
 
             UserDocumentPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            DataPath = Path.Combine(UserDocumentPath, "CefFlashBrowser\\");
+            DataPath = slot > 1
+                ? Path.Combine(profileRoot, $"Settings{profileSuffix}\\")
+                : Path.Combine(UserDocumentPath, "CefFlashBrowser\\");
             FavoritesPath = Path.Combine(DataPath, "favorites.json");
             SettingsPath = Path.Combine(DataPath, "settings.json");
 

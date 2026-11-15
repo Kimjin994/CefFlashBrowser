@@ -1,16 +1,13 @@
 ﻿using CefFlashBrowser.Data;
 using CefFlashBrowser.FlashBrowser;
 using CefFlashBrowser.Log;
-using CefFlashBrowser.Singleton;
 using CefFlashBrowser.Utils;
 using CefSharp;
-using Newtonsoft.Json;
 using SimpleMvvm.Ioc;
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -23,44 +20,43 @@ namespace CefFlashBrowser
         private static bool _dataInitialized = false;
         private static Mutex _mutex = null;
 
+        internal static int InstanceSlot { get; private set; }
+
+        private const string RestartSlot = "CEF_FLASH_BROWSER_RESTART_SLOT";
 
         [STAThread]
         private static void Main(string[] args)
         {
             try
             {
+                ReserveInstanceSlot();
                 RegisterServices();
-                _mutex = new Mutex(true, "CefFlashBrowser", out bool isNewInstance);
 
                 Win32.SetDllDirectory(GlobalData.CefDllPath);
                 AppDomain.CurrentDomain.AssemblyResolve += ResolveCefSharpAssembly;
 
-                if (isNewInstance)
+                var app = new App();
+                app.InitializeComponent();
+
+                _dataInitialized = GlobalData.InitData();
+                LanguageManager.InitLanguage();
+
+                using (var cts = new CancellationTokenSource())
                 {
-                    var app = new App();
-                    app.InitializeComponent();
-
-                    _dataInitialized = GlobalData.InitData();
-                    LanguageManager.InitLanguage();
-
-                    var cts = new CancellationTokenSource();
                     var delLogsTask = LogHelper.DeleteExpiredLogsAsync(cts.Token);
 
                     InitCefFlash();
                     InitTheme();
 
-                    LogHelper.LogInfo($"Application started successfully, pid: {Process.GetCurrentProcess().Id}");
+                    LogHelper.LogInfo($"Application started successfully, pid: {Process.GetCurrentProcess().Id}, slot: {InstanceSlot}");
                     LogHelper.LogInfo($"CefFlashBrowser Version: {Assembly.GetExecutingAssembly().GetName().Version}");
 
-                    app.Run();
-                    cts.Cancel();
-                    WaitAllTask(delLogsTask);
-                }
-                else
-                {
-                    string json = JsonConvert.SerializeObject(args);
-                    LogHelper.LogInfo($"Another instance is running, send args to it: {json}");
-                    MsgReceiver.SendGlobalData(Encoding.UTF8.GetBytes(json));
+                    try { app.Run(); }
+                    finally
+                    {
+                        cts.Cancel();
+                        WaitAllTask(delLogsTask);
+                    }
                 }
             }
             catch (Exception e)
@@ -70,8 +66,50 @@ namespace CefFlashBrowser
             }
             finally
             {
-                OnTerminate();
-                UnregisterServices();
+                try { OnTerminate(); }
+                finally
+                {
+                    _mutex?.ReleaseMutex();
+                    _mutex?.Dispose();
+                    UnregisterServices();
+                }
+            }
+        }
+
+        private static void ReserveInstanceSlot()
+        {
+            string restartSlot = Environment.GetEnvironmentVariable(RestartSlot);
+            Environment.SetEnvironmentVariable(RestartSlot, null);
+            if (int.TryParse(restartSlot, out int preferred) && preferred > 0 && TryReserveSlot(preferred, 10000))
+                return;
+
+            int firstSlot = Environment.GetEnvironmentVariable("HUOLAI_SECOND_INSTANCE") == "1" ? 2 : 1;
+            for (int slot = firstSlot; !TryReserveSlot(slot, 0); slot++)
+            {
+            }
+        }
+
+        private static bool TryReserveSlot(int slot, int timeout)
+        {
+            string name = slot == 1 ? "CefFlashBrowser"
+                : slot == 2 ? "CefFlashBrowser.HuolaiSecond" : $"CefFlashBrowser.Slot{slot}";
+            var mutex = new Mutex(false, name);
+            bool acquired = false;
+            try
+            {
+                try { acquired = mutex.WaitOne(timeout); }
+                catch (AbandonedMutexException) { acquired = true; }
+                if (acquired)
+                {
+                    _mutex = mutex;
+                    InstanceSlot = slot;
+                }
+                return acquired;
+            }
+            finally
+            {
+                if (!acquired)
+                    mutex.Dispose();
             }
         }
 
@@ -156,8 +194,6 @@ namespace CefFlashBrowser
         private static void OnTerminate()
         {
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= UserPreferenceChangedHandler;
-            _mutex?.Dispose();
-
             if (_dataInitialized)
             {
                 GlobalData.SaveData();
@@ -171,7 +207,12 @@ namespace CefFlashBrowser
             if (_restart)
             {
                 LogHelper.LogInfo("Restarting application...");
-                Process.Start(Process.GetCurrentProcess().MainModule.FileName);
+                var startInfo = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName)
+                {
+                    UseShellExecute = false
+                };
+                startInfo.EnvironmentVariables[RestartSlot] = InstanceSlot.ToString();
+                Process.Start(startInfo)?.Dispose();
             }
             else
             {

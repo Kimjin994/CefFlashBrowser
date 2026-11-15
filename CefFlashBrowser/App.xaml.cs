@@ -1,8 +1,5 @@
 ﻿using CefFlashBrowser.Data;
-using CefFlashBrowser.Singleton;
 using CefFlashBrowser.Utils;
-using Newtonsoft.Json;
-using System;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -14,34 +11,6 @@ namespace CefFlashBrowser
     /// </summary>
     public partial class App : Application
     {
-        private bool _started = false;
-        private readonly MsgReceiver _msgReceiver;
-
-        public App()
-        {
-            _msgReceiver = new MsgReceiver();
-            _msgReceiver.ReceivedData += ReceivedDataHandler;
-        }
-
-        private void ReceivedDataHandler(object sender, ReceivedDataEventArgs e)
-        {
-            try
-            {
-                string json = System.Text.Encoding.UTF8.GetString(e.Data);
-                LogHelper.LogInfo($"Received data from another instance, data: {json}");
-
-                if (_started &&
-                    JsonConvert.DeserializeObject<string[]>(json) is string[] args)
-                {
-                    ExecuteArguments(args);
-                }
-            }
-            catch (Exception ex)
-            {
-                LogHelper.LogError("Failed to process received data", ex);
-            }
-        }
-
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
@@ -76,7 +45,6 @@ namespace CefFlashBrowser
             }
 
             ShutdownMode = ShutdownMode.OnLastWindowClose;
-            _started = true;
         }
 
         private void ExecuteArguments(string[] args)
