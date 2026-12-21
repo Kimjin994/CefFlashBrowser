@@ -1,0 +1,47 @@
+name: Huolai Windows Release
+on:
+  push:
+    branches: [release/huolai-1.1.7]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build both architectures
+        run: ./publish.ps1
+      - name: Verify archives
+        run: |
+          foreach ($arch in 'x64','x86') {
+            $zip = [IO.Compression.ZipFile]::OpenRead("$PWD/bin/Publish/FlashBrowser_${arch}_v1.1.7.zip")
+            try {
+              $files = $zip.Entries.FullName -replace '\\','/'
+              foreach ($file in 'CefFlashBrowser.exe','Assets/CefSharp/libcef.dll','Assets/Plugins/pepflashplayer.dll') {
+                if ($files -notcontains $file) { throw "Missing $file in $arch" }
+              }
+            } finally { $zip.Dispose() }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Huolai-Windows
+          path: bin/Publish/*.zip
+          compression-level: 0
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Huolai-Windows
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create v1.1.7-huolai.1 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "胡莱三国多开版 v1.1.7-huolai.1" --notes "基于 d791e8e。各实例独立保存配置，最小化时限制 Flash 进程资源占用，支持按实例选择 Flash。推荐 64 位 Windows 下载 x64 包，解压后运行 CefFlashBrowser.exe。内置默认 Flash，未附带可选的 371 和 384。仅建议用于可信游戏页面。"
