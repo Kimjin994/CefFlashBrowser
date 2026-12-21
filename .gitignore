@@ -350,3 +350,9 @@ FodyWeavers.xsd
 
 # Claude Code
 .claude/
+
+# Local PPAPI runtime and CPU probe artifacts
+/CefFlashBrowser/Assets/Plugins/pepflashplayer371.dll
+/BudgetTest.exe
+/CefSharp.BrowserSubprocess.exe
+/BudgetTest.cs

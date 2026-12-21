@@ -168,6 +168,7 @@ namespace CefFlashBrowser.Views
         public BrowserWindow()
         {
             InitializeComponent();
+            CefFlashBrowser.Utils.FlashBudget.Watch(this);
             WindowSizeInfo.Apply(GetSizeInfo(), this);
 
             if (GlobalData.Settings.DisableBrowserShortcuts)

@@ -22,6 +22,12 @@ namespace CefFlashBrowser.Data
 
         public static string AppLogPath { get; }
         public static string CefLogPath { get; }
+        public static string Flash384Path => Path.Combine(Environment.SystemDirectory, @"Macromed\Flash\pepflashplayer64_34_0_0_384.dll");
+        public static bool HasFlash384 => Environment.Is64BitProcess && File.Exists(Flash384Path);
+        public static string Flash371Path => Path.Combine(PluginsPath, "pepflashplayer371.dll");
+        public static bool HasFlash371 => Environment.Is64BitProcess && File.Exists(Flash371Path);
+        public static string SelectedFlashPath => Settings.UseFlash371 && HasFlash371 ? Flash371Path :
+            Settings.UseFlash384 && HasFlash384 ? Flash384Path : FlashPath;
         public static string FlashPath { get; }
         public static string EmptyExePath { get; }
         public static string SwfPlayerPath { get; }

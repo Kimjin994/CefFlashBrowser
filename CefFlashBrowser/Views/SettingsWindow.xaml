@@ -277,6 +277,13 @@
                             </hc:Card>
 
                             <!--fake flash version-->
+                            <c:SettingItem Description="Flash 插件（当前窗口重启生效）">
+                                <ComboBox Width="180" SelectedIndex="{Binding FlashChoice, Mode=TwoWay}">
+                                    <ComboBoxItem Content="内置 34.0.0.330"/>
+                                    <ComboBoxItem Content="系统 34.0.0.384" IsEnabled="{Binding HasFlash384}"/>
+                                    <ComboBoxItem Content="Adobe 32.0.0.371" IsEnabled="{Binding HasFlash371}"/>
+                                </ComboBox>
+                            </c:SettingItem>
                             <c:SettingItem Description="{DynamicResource settings_enableFakeFlashVersion}">
                                 <CheckBox IsChecked="{Binding EnableFakeFlashVersion}"/>
                             </c:SettingItem>

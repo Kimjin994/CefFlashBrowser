@@ -71,6 +71,21 @@ namespace CefFlashBrowser.ViewModels
             get => ItemViewModel.GetIndex(Themes, GlobalData.Settings.Theme);
         }
 
+        public bool HasFlash384 => GlobalData.HasFlash384;
+        public bool HasFlash371 => GlobalData.HasFlash371;
+        public int FlashChoice
+        {
+            get => GlobalData.Settings.UseFlash371 && HasFlash371 ? 2 :
+                GlobalData.Settings.UseFlash384 && HasFlash384 ? 1 : 0;
+            set
+            {
+                if (value < 0 || value > 2) return;
+                GlobalData.Settings.UseFlash371 = value == 2;
+                GlobalData.Settings.UseFlash384 = value == 1;
+                RaisePropertyChanged();
+            }
+        }
+
         public bool EnableFakeFlashVersion
         {
             get => GlobalData.Settings.FakeFlashVersionSetting.Enable;

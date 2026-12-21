@@ -67,6 +67,7 @@ namespace CefFlashBrowser.Views
         public PopupWebPage()
         {
             InitializeComponent();
+            CefFlashBrowser.Utils.FlashBudget.Watch(this);
 
             browser.MenuHandler = new Utils.Handlers.ContextMenuHandler();
             browser.JsDialogHandler = new Utils.Handlers.JsDialogHandler();

@@ -146,13 +146,14 @@ namespace CefFlashBrowser
         {
             Environment.SetEnvironmentVariable("ComSpec", GlobalData.EmptyExePath); //Remove black popup window
 
+            var flashPath = GlobalData.SelectedFlashPath;
+            LogHelper.LogInfo($"Slot {InstanceSlot} PPAPI: {flashPath}");
             var settings = new CefFlashSettings()
             {
                 Locale = LanguageManager.GetLocale(LanguageManager.CurrentLanguage),
                 LogFile = GlobalData.CefLogPath,
                 CachePath = GlobalData.CachesPath,
-                PpapiFlashPath = GlobalData.FlashPath,
-                EnableSystemFlash = true,
+                PpapiFlashPath = flashPath,
                 BrowserSubprocessPath = GlobalData.SubprocessPath
             };
 
@@ -162,7 +163,7 @@ namespace CefFlashBrowser
             }
             else
             {
-                settings.PpapiFlashVersion = FileVersionInfo.GetVersionInfo(GlobalData.FlashPath).FileVersion.Replace(',', '.');
+                settings.PpapiFlashVersion = FileVersionInfo.GetVersionInfo(flashPath).FileVersion.Replace(',', '.');
             }
 
             if (GlobalData.Settings.UserAgentSetting.EnableCustom)

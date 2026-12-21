@@ -73,6 +73,7 @@ namespace CefFlashBrowser.Views
         public SwfPlayerWindow()
         {
             InitializeComponent();
+            CefFlashBrowser.Utils.FlashBudget.Watch(this);
             WindowSizeInfo.Apply(GlobalData.Settings.SwfWindowSizeInfo, this);
 
             browser.DragHandler = new Utils.Handlers.DisableDragHandler();

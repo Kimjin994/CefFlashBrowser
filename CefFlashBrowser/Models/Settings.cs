@@ -72,6 +72,9 @@
         /// </summary>
         public FakeFlashVersionSetting FakeFlashVersionSetting { get; set; }
 
+        public bool UseFlash371 { get; set; }
+        public bool UseFlash384 { get; set; }
+
         /// <summary>
         /// Determines whether the main window is hidden when navigating to a new page
         /// </summary>
