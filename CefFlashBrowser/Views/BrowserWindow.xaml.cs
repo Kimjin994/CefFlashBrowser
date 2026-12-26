@@ -129,10 +129,22 @@ namespace CefFlashBrowser.Views
                 this.window = window;
             }
 
+            private const CefMenuCommand Filter = CefMenuCommand.UserFirst + 4;
+
+            public override void OnBeforeContextMenu(IWebBrowser web, IBrowser browser, IFrame frame, IContextMenuParams parameters, IMenuModel model)
+            {
+                base.OnBeforeContextMenu(web, browser, frame, parameters, model);
+                if (!GlobalData.Settings.DisableBrowserContextMenu)
+                    model.AddItem(Filter, "网页资源过滤…");
+            }
+
             public override bool OnContextMenuCommand(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IContextMenuParams parameters, CefMenuCommand commandId, CefEventFlags eventFlags)
             {
                 switch (commandId)
                 {
+                    case Filter:
+                        window.Dispatcher.BeginInvoke(new Action(() => ResourceFilter.Edit(window)));
+                        return true;
                     case Search:
                     case OpenInNewWindow:
                     case OpenSelectedUrl:
@@ -179,6 +191,7 @@ namespace CefFlashBrowser.Views
             browser.JsDialogHandler = new Utils.Handlers.JsDialogHandler();
             browser.DownloadHandler = new Utils.Handlers.DownloadHandler();
             browser.LifeSpanHandler = new BrowserLifeSpanHandler(this);
+            browser.ResourceRequestHandlerFactory = new ResourceFilter();
             browser.MenuHandler = new BrowserMenuHandler(this);
 
             Messenger.Global.Register(MessageTokens.DEVTOOLS_OPENED, DevToolsOpenedHandler);
