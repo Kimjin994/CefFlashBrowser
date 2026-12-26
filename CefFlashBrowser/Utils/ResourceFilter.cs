@@ -11,9 +11,16 @@ namespace CefFlashBrowser.Utils
 {
     internal sealed class ResourceFilter : FlashBrowser.Handlers.ResourceRequestHandlerFactory
     {
-        private static string FileName => Path.Combine(GlobalData.DataPath, "resource-filter.txt");
-        private static volatile HashSet<string> rules = Load();
+        private static readonly string FileName = Path.Combine(GlobalData.AppBaseDirectory, "shared-resource-filter.txt");
+        private static readonly object gate = new object();
+        private static volatile HashSet<string> rules = new HashSet<string>();
+        private static readonly System.Threading.Timer timer;
 
+        static ResourceFilter()
+        {
+            Refresh();
+            timer = new System.Threading.Timer(_ => Refresh(), null, 1000, 1000);
+        }
         private static bool Valid(string line)
         {
             return Uri.TryCreate(line, UriKind.Absolute, out var uri)
@@ -24,15 +31,56 @@ namespace CefFlashBrowser.Utils
 
         private static HashSet<string> Load()
         {
-            try
+            // Until the first shared save, combine existing profiles without modifying them.
+            // A saved empty file intentionally disables filtering for everyone.
+            var root = GlobalData.AppBaseDirectory;
+            var second = Path.GetFullPath(Path.Combine(root, "..", "HuolaiDual"));
+            var paths = File.Exists(FileName) ? new[] { FileName } : new[]
             {
-                return new HashSet<string>(File.ReadAllLines(FileName).Where(Valid)
-                    .Select(s => new Uri(s).AbsoluteUri));
-            }
-            catch (IOException) { return new HashSet<string>(); }
-            catch (UnauthorizedAccessException) { return new HashSet<string>(); }
+                Path.Combine(GlobalData.UserDocumentPath, "CefFlashBrowser", "resource-filter.txt"),
+                Path.Combine(Directory.Exists(Path.Combine(second, "Caches-Huolai-Second")) ? second : root,
+                    "Settings-Huolai-Second", "resource-filter.txt"),
+                Path.Combine(root, "Settings-Slot3", "resource-filter.txt"),
+                Path.Combine(root, "Settings-Slot4", "resource-filter.txt")
+            };
+            return new HashSet<string>(paths.Where(File.Exists).SelectMany(path => File.ReadAllLines(path))
+                .Where(Valid).Select(s => new Uri(s).AbsoluteUri));
         }
 
+        private static void Refresh()
+        {
+            lock (gate)
+            {
+                try { rules = Load(); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        private static bool Save(HashSet<string> original, HashSet<string> next)
+        {
+            lock (gate)
+            using (var mutex = new System.Threading.Mutex(false, "CefFlashBrowser.SharedResourceFilter"))
+            {
+                try { if (!mutex.WaitOne(1500)) throw new IOException(); }
+                catch (System.Threading.AbandonedMutexException) { }
+                try
+                {
+                    if (!Load().SetEquals(original)) return false;
+                    var temp = FileName + "." + Guid.NewGuid().ToString("N");
+                    try
+                    {
+                        File.WriteAllLines(temp, next.OrderBy(s => s));
+                        if (File.Exists(FileName)) File.Replace(temp, FileName, null);
+                        else File.Move(temp, FileName);
+                    }
+                    finally { if (File.Exists(temp)) File.Delete(temp); }
+                    rules = next;
+                    return true;
+                }
+                finally { mutex.ReleaseMutex(); }
+            }
+        }
         public override bool HasHandlers => true;
 
         public override IResourceRequestHandler GetResourceRequestHandler(IWebBrowser web, IBrowser browser,
@@ -63,11 +111,13 @@ namespace CefFlashBrowser.Utils
 
         internal static void Edit(Window owner)
         {
+            Refresh();
+            var original = rules;
             var dialog = new Window { Owner = owner, Title = "网页资源过滤", Width = 610, Height = 360,
                 MinWidth = 420, MinHeight = 240, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var panel = new DockPanel { Margin = new Thickness(16) };
             dialog.Content = panel;
-            var hint = new TextBlock { Text = "每行一个完整的 HTTP 或 HTTPS 地址，精确匹配图片、脚本、字体和样式表。\n仅对当前账号窗口生效。留空关闭过滤，保存后请刷新网页。",
+            var hint = new TextBlock { Text = "每行一个完整的 HTTP 或 HTTPS 地址，精确匹配图片、脚本、字体和样式表。\n四开共用，留空将全部关闭。保存约一秒后，请刷新已打开的网页。",
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12) };
             DockPanel.SetDock(hint, Dock.Top);
             panel.Children.Add(hint);
@@ -76,7 +126,7 @@ namespace CefFlashBrowser.Utils
             DockPanel.SetDock(buttons, Dock.Bottom);
             panel.Children.Add(buttons);
             var box = new TextBox { AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Text = string.Join(Environment.NewLine, rules.OrderBy(s => s)) };
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Text = string.Join(Environment.NewLine, original.OrderBy(s => s)) };
             panel.Children.Add(box);
             var save = new Button { Content = "保存", Width = 82, Margin = new Thickness(0,0,8,0) };
             buttons.Children.Add(save);
@@ -99,8 +149,11 @@ namespace CefFlashBrowser.Utils
                 }
                 try
                 {
-                    File.WriteAllLines(FileName, next.OrderBy(s => s));
-                    rules = next;
+                    if (!Save(original, next))
+                    {
+                        MessageBox.Show(dialog, "其他窗口已更新规则。请复制你的改动，取消后重新打开再合并。");
+                        return;
+                    }
                     dialog.Close();
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
